@@ -1,97 +1,8 @@
-export type PracticeMode = "quick" | "short" | "mistakes" | "target" | "continue";
+export type Difficulty = "N5" | "N4" | "N3" | "N2";
+export type RecallBand = "Instant" | "Fluent" | "Comfortable" | "Hesitant" | "Learning";
+export type DiffKind = "same" | "incorrect" | "correct";
 
-export type OutcomeCategory =
-  | "correct"
-  | "small_error"
-  | "valid_different"
-  | "unnatural"
-  | "meaning_failed";
-
-export type DimensionName =
-  | "meaning"
-  | "targetGrammar"
-  | "conjugation"
-  | "particles"
-  | "naturalness"
-  | "vocabulary"
-  | "recall"
-  | "independence"
-  | "confidence";
-
-export type DimensionScores = Record<DimensionName, number>;
-
-export type RubySegment = { surface: string; reading: string | null };
-
-export type GrammarPoint = {
-  id: string;
-  level: "N5" | "N4";
-  title: string;
-  structure: string;
-  intention: string;
-  construction: string;
-  constraints: string[];
-  examples: Array<{ japanese: string; english: string }>;
-  searchTerms: string[];
-  studied?: boolean;
-};
-
-export type ScenarioDTO = {
-  id: string;
-  runId: string;
-  mode: PracticeMode;
-  situation: string;
-  goal: string;
-  level: "N5" | "N4";
-  targetLabel?: string;
-  progress?: { current: number; desired: number };
-};
-
-export type HintDTO = {
-  scenarioId: string;
-  level: number;
-  text: string;
-  isFinal: boolean;
-};
-
-export type AssessmentDTO = {
-  attemptId: string;
-  outcome: OutcomeCategory;
-  headline: string;
-  strengths: string[];
-  primaryCorrection: string;
-  correctedAnswer: string;
-  correctedSegments: RubySegment[];
-  translation: string;
-  details: string;
-  errorTags: string[];
-  targetSuccess: boolean;
-  dimensions: DimensionScores;
-  confidence: number;
-  pending: boolean;
-};
-
-export type LearnerProfile = {
-  preferredName: string;
-  level: "N5" | "N4";
-  goals: string[];
-  interests: string[];
-  politeness: "polite" | "casual" | "mixed";
-  onboardingStep: number;
-  onboardingComplete: boolean;
-};
-
-export type ProfileFact = {
-  id: string;
-  kind: string;
-  value: string;
-  enabled: boolean;
-};
-
-export type TopicPreference = {
-  topic: string;
-  weight: number;
-  excluded: boolean;
-};
+export type DiffSegment = { kind: DiffKind; text: string };
 
 export type LearnerSettings = {
   theme: "system" | "light" | "dark";
@@ -103,46 +14,143 @@ export type LearnerSettings = {
   feedbackDetail: "brief" | "balanced" | "detailed";
 };
 
-export type ProgressInsight = {
+export type CollectionSummaryDTO = {
   id: string;
-  tone: "improving" | "attention" | "steady";
-  label: string;
-  value: string;
-  detail: string;
-  grammarId?: string;
+  name: string;
+  phraseCount: number;
+  uniquePhraseCount: number;
+  mastery: number;
+  difficulties: Difficulty[];
+};
+
+export type PhraseDTO = {
+  id: string;
+  collectionId: string;
+  english: string;
+  japanese: string;
+  romaji: string;
+  difficulty: Difficulty;
+  mastery: number;
+  errorCount: number;
+};
+
+export type CollectionDetailDTO = CollectionSummaryDTO & { phrases: PhraseDTO[] };
+
+export type WeakPhraseDTO = {
+  id: string;
+  collectionId: string;
+  collectionName: string;
+  english: string;
+  japanese: string;
+  difficulty: Difficulty;
+  mastery: number;
+  errorCount: number;
+  recallBand: RecallBand | null;
 };
 
 export type ProgressDTO = {
-  recentCount: number;
-  monthCount: number;
-  insights: ProgressInsight[];
-  grammar: Array<{
-    id: string;
-    title: string;
-    structure: string;
-    attempts: number;
-    mastery: number;
-    recall: number;
-    hints: number;
-  }>;
-  errorPatterns: Array<{ label: string; count: number }>;
+  overallMastery: number;
+  totalUniquePhrases: number;
+  masteredPhrases: number;
+  recentAttempts: number;
+  totalAttempts: number;
+  collections: CollectionSummaryDTO[];
+  weakPhrases: WeakPhraseDTO[];
 };
 
 export type BootstrapDTO = {
-  profile: LearnerProfile;
-  facts: ProfileFact[];
-  topics: TopicPreference[];
+  displayName: string;
   settings: LearnerSettings;
-  grammar: GrammarPoint[];
+  collections: CollectionSummaryDTO[];
   progress: ProgressDTO;
+  preferences: {
+    collectionIds: string[];
+    difficulties: Difficulty[];
+    sessionSize: 0 | 5 | 10 | 20;
+  };
 };
 
-export type AttemptTelemetry = {
-  startedAt: number;
-  firstInputAt: number | null;
-  submittedAt: number;
-  pauseCount: number;
-  editCount: number;
-  largeRewriteCount: number;
-  hintLevel: number;
+export type StudySessionDTO = {
+  id: string;
+  desiredCount: number | null;
+  answeredCount: number;
+  collectionIds: string[];
+  difficulties: Difficulty[];
 };
+
+export type StudyCardDTO = {
+  id: string;
+  collectionId: string;
+  collectionName: string;
+  english: string;
+  difficulty: Difficulty;
+  progress: { current: number; desired: number | null };
+};
+
+export type ErrorClassification = {
+  category: "kana or kanji" | "particle" | "conjugation" | "vocabulary" | "word order" | "politeness" | "missing text" | "extra text" | "other" | "unclassified";
+  summary: string;
+  suggestion: string;
+  confidence: number;
+  status: "classified" | "pending";
+};
+
+export type AttemptResultDTO = {
+  attemptId: string;
+  correct: boolean;
+  typed: string;
+  expected: string;
+  normalizedTyped: string;
+  normalizedExpected: string;
+  diff: DiffSegment[];
+  recallBand: RecallBand;
+  elapsedMs: number;
+  phraseMastery: number;
+  collectionMastery: number;
+  overallMastery: number;
+  errorOccurrence: number;
+  classification: ErrorClassification | null;
+};
+
+export type PhraseAttemptHistoryDTO = {
+  id: string;
+  typed: string;
+  expected: string;
+  correct: boolean;
+  recallBand: RecallBand;
+  elapsedMs: number;
+  createdAt: string;
+};
+
+export type PhraseErrorSummaryDTO = {
+  fingerprint: string;
+  count: number;
+  lastOccurredAt: string;
+  typed: string;
+  expected: string;
+  diff: DiffSegment[];
+  classification: ErrorClassification;
+};
+
+export type PhraseDetailsDTO = {
+  phrase: PhraseDTO;
+  attempts: PhraseAttemptHistoryDTO[];
+  errors: PhraseErrorSummaryDTO[];
+};
+
+export type PhraseExplanationDTO = {
+  kind: "phrase";
+  summary: string;
+  tokens: Array<{ surface: string; reading: string | null; type: string; english: string }>;
+  status: "ready" | "unavailable";
+};
+
+export type GrammarExplanationDTO = {
+  kind: "grammar";
+  summary: string;
+  patterns: Array<{ form: string; role: string }>;
+  notes: string[];
+  status: "ready" | "unavailable";
+};
+
+export type HelperDTO = PhraseExplanationDTO | GrammarExplanationDTO;

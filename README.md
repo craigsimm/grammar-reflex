@@ -1,6 +1,8 @@
 # Grammar Reflex
 
-Grammar Reflex is a private, typed-first Japanese grammar recall app for JLPT N5–N4 learners. It uses adaptive scenarios, progressive hints, structured AI assessment, D1 persistence, and calm progress insights without streak pressure.
+Grammar Reflex is a private, collection-based English-to-Japanese recall app. Each user receives an editable copy of the bundled 55-collection, 1,269-phrase catalogue. Exact recall, rolling-five mastery, spaced review, active-time recall bands, and error history work without AI credentials.
+
+OpenAI is used only for optional error classification and on-demand phrase or grammar explanations. It never decides whether an answer is correct.
 
 ## Local development
 
@@ -12,23 +14,21 @@ copy .env.example .env.local
 npm run dev
 ```
 
-Set `OPENAI_API_KEY` in `.env.local`. Scenario and assessment models can be changed with `OPENAI_GENERATION_MODEL` and `OPENAI_ASSESSMENT_MODEL`.
+`OPENAI_API_KEY` is optional locally. Error classification defaults to `gpt-5.6-sol`; helper explanations default to `gpt-5.6-terra`. Both can be overridden through the model variables in `.env.example`.
 
 ## Validation
 
 ```bash
+npm run test:unit
+npm run lint
 npm run build
-npm test
+node --test tests/*.test.mjs
 ```
 
-The checked-in evaluation corpus contains 200 Japanese responses across 25 grammar points. A live model evaluation is opt-in because it makes API calls:
-
-```bash
-npm run eval:live
-```
-
-Use `EVAL_LIMIT` for a smoke subset. Full runs enforce the 97% valid-answer acceptance, 90% outcome agreement, and critical-minor-error guardrails.
+The tests validate the seed catalogue, Japanese normalization, grapheme diffs, recurring-error fingerprints, rolling-five mastery, timing boundaries, interval scaling, weighted selection, and strict OpenAI contracts.
 
 ## Data and deployment
 
-`.openai/hosting.json` declares the D1 binding. `drizzle/0000_grammar_reflex.sql` contains the initial migration. Sites owns production authentication, database provisioning, runtime secrets, and private deployment access.
+`.openai/hosting.json` declares the Sites project and D1 binding. Migration `0001_collection_recall.sql` creates the new personal-library and study tables, then removes the legacy onboarding, grammar, scenario, hint, and assessment tables. Users and display settings are preserved.
+
+The bundled catalogue is copied into an account only when its `library_meta` record is first created. Later edits are personal and are never overwritten by the seed file. The production API key belongs in the server-side Sites secret `OPENAI_API_KEY`; it must never be exposed to the browser.

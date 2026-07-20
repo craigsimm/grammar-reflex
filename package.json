@@ -10,8 +10,7 @@
     "build": "vinext build",
     "start": "vinext start",
     "test": "npm run build && node --test tests/*.test.mjs",
-    "test:unit": "node --test tests/adaptive.test.mjs tests/ai-contracts.test.mjs tests/comma-list.test.mjs tests/eval-fixtures.test.mjs",
-    "eval:live": "node scripts/run-openai-evals.mjs",
+    "test:unit": "node --test tests/recall.test.mjs tests/catalogue.test.mjs tests/ai-contracts.test.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "db:generate": "drizzle-kit generate"
   },
@@ -23,6 +22,7 @@
   },
   "devDependencies": {
     "@cloudflare/vite-plugin": "1.37.1",
+    "@cloudflare/workers-types": "^4.20260702.1",
     "@tailwindcss/postcss": "4.2.1",
     "@types/node": "22.19.19",
     "@types/react": "19.2.14",

@@ -1,0 +1,10 @@
+import type { DiffSegment, RecallBand } from "./types";
+export function normalizeJapanese(value: unknown): string;
+export function graphemes(value: string): string[];
+export function diffJapanese(typed: string, expected: string): DiffSegment[];
+export function errorFingerprint(diff: DiffSegment[]): string;
+export function masteryFromAttempts(correctValues: boolean[]): number;
+export function recallBand(elapsedMs: number): RecallBand;
+export function scheduleMs(correctStreak: number, band: RecallBand): number;
+export function candidateWeight(input: { mastery?: number; due?: boolean }): number;
+export function chooseWeighted<T extends { weight: number }>(items: T[], random?: () => number): T | null;

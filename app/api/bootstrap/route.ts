@@ -9,6 +9,6 @@ export async function GET() {
   try {
     return Response.json(await getBootstrap(user.id));
   } catch (error) {
-    return Response.json({ error: error instanceof Error ? error.message : "Unable to load your learning profile." }, { status: 500 });
+    return Response.json({ error: error instanceof Error ? error.message : "Unable to load your phrase library." }, { status: 500 });
   }
 }
