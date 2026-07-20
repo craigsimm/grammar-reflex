@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { detectSubstantialRewrite } from "../lib/adaptive.mjs";
+import { parseCommaList } from "../lib/comma-list.mjs";
 import type {
   AssessmentDTO,
   BootstrapDTO,
@@ -232,7 +233,7 @@ export function GrammarReflexApp({ viewer }: { viewer: Viewer }) {
           onPickMode={() => setScreen("home")}
         />}
         {screen === "progress" && <ProgressView progress={data.progress} onPractice={(id) => startPractice("target", id)} />}
-        {screen === "profile" && <ProfileView data={data} busy={working} onChange={setData} onSave={() => persistProfile(data)} />}
+        {screen === "profile" && <ProfileView data={data} busy={working} onChange={setData} onSave={persistProfile} />}
         {screen === "settings" && <SettingsView settings={data.settings} onChange={updateSetting} viewer={viewer} />}
       </main>
 
@@ -367,12 +368,19 @@ function ProgressView({ progress, onPractice }: { progress: ProgressDTO; onPract
   </div>;
 }
 
-function ProfileView({ data, busy, onChange, onSave }: { data: BootstrapDTO; busy: boolean; onChange: (value: BootstrapDTO) => void; onSave: () => void }) {
+function ProfileView({ data, busy, onChange, onSave }: { data: BootstrapDTO; busy: boolean; onChange: (value: BootstrapDTO) => void; onSave: (value: BootstrapDTO) => Promise<void> }) {
+  const [goalText, setGoalText] = useState(() => data.profile.goals.join(", "));
+  const [interestText, setInterestText] = useState(() => data.profile.interests.join(", "));
   const studiedCount = data.grammar.filter((item) => item.studied).length;
   const updateProfile = (patch: Partial<LearnerProfile>) => onChange({ ...data, profile: { ...data.profile, ...patch } });
   const addFact = () => onChange({ ...data, facts: [...data.facts, { id: crypto.randomUUID(), kind: "About me", value: "", enabled: true }] });
-  return <div className="page"><header className="page-header"><div><p className="eyebrow">Your practice ingredients</p><h1>Profile</h1><p>Only enabled details can appear in new scenarios.</p></div><button className="button button-primary" onClick={onSave} disabled={busy}>{busy ? "Saving…" : "Save changes"}</button></header>
-    <section className="form-card"><h2>Learning profile</h2><div className="form-grid"><label>Preferred name<input value={data.profile.preferredName} onChange={(event) => updateProfile({ preferredName: event.target.value })} /></label><label>Current level<select value={data.profile.level} onChange={(event) => updateProfile({ level: event.target.value as "N5" | "N4" })}><option value="N5">JLPT N5</option><option value="N4">JLPT N4</option></select></label><label className="full">Learning goals<input value={data.profile.goals.join(", ")} onChange={(event) => updateProfile({ goals: splitList(event.target.value) })} placeholder="Conversation, travel…" /></label><label className="full">Interests<input value={data.profile.interests.join(", ")} onChange={(event) => updateProfile({ interests: splitList(event.target.value) })} placeholder="Technology, GeoGuessr…" /></label></div></section>
+  const saveProfile = () => {
+    const next = { ...data, profile: { ...data.profile, goals: parseCommaList(goalText), interests: parseCommaList(interestText) } };
+    onChange(next);
+    void onSave(next);
+  };
+  return <div className="page"><header className="page-header"><div><p className="eyebrow">Your practice ingredients</p><h1>Profile</h1><p>Only enabled details can appear in new scenarios.</p></div><button className="button button-primary" onClick={saveProfile} disabled={busy}>{busy ? "Saving…" : "Save changes"}</button></header>
+    <section className="form-card"><h2>Learning profile</h2><div className="form-grid"><label>Preferred name<input value={data.profile.preferredName} onChange={(event) => updateProfile({ preferredName: event.target.value })} /></label><label>Current level<select value={data.profile.level} onChange={(event) => updateProfile({ level: event.target.value as "N5" | "N4" })}><option value="N5">JLPT N5</option><option value="N4">JLPT N4</option></select></label><label className="full">Learning goals<input value={goalText} onChange={(event) => setGoalText(event.target.value)} placeholder="Conversation, travel…" /></label><label className="full">Interests<input value={interestText} onChange={(event) => setInterestText(event.target.value)} placeholder="Technology, GeoGuessr…" /></label></div></section>
     <section className="form-card"><div className="section-heading"><div><h2>Personal details</h2><p>Disable a fact to keep it without using it.</p></div><button className="button button-quiet" onClick={addFact}>Add a fact</button></div><div className="fact-list">{data.facts.map((fact) => <div className="fact-row" key={fact.id}><input aria-label="Fact type" value={fact.kind} onChange={(event) => onChange({ ...data, facts: data.facts.map((item) => item.id === fact.id ? { ...item, kind: event.target.value } : item) })} /><input aria-label="Fact value" value={fact.value} onChange={(event) => onChange({ ...data, facts: data.facts.map((item) => item.id === fact.id ? { ...item, value: event.target.value } : item) })} placeholder="Mochi is my dog" /><label className="switch"><input type="checkbox" checked={fact.enabled} onChange={(event) => onChange({ ...data, facts: data.facts.map((item) => item.id === fact.id ? { ...item, enabled: event.target.checked } : item) })} /><span />Use</label><button className="remove-button" onClick={() => onChange({ ...data, facts: data.facts.filter((item) => item.id !== fact.id) })} aria-label={`Remove ${fact.kind}`}>×</button></div>)}</div></section>
     <section className="form-card"><div className="section-heading"><div><h2>Studied grammar</h2><p>{studiedCount} points currently in your practice pool.</p></div></div><GrammarChecklist data={data} onChange={onChange} /></section>
     <section className="form-card"><h2>Scenario topics</h2><div className="topic-grid">{data.topics.map((topic) => <label key={topic.topic} className={`topic-option ${topic.excluded ? "excluded" : ""}`}><input type="checkbox" checked={!topic.excluded} onChange={(event) => onChange({ ...data, topics: data.topics.map((item) => item.topic === topic.topic ? { ...item, excluded: !event.target.checked } : item) })} /><span>{topic.topic}</span><small>{topic.excluded ? "Excluded" : topic.weight > .65 ? "More often" : topic.weight < .35 ? "Less often" : "Balanced"}</small></label>)}</div></section>
@@ -409,10 +417,12 @@ function GrammarPicker({ grammar, onChoose, onClose }: { grammar: BootstrapDTO["
 function Onboarding({ data, busy, error, onSave }: { data: BootstrapDTO; busy: boolean; error: string; onSave: (next: BootstrapDTO) => Promise<void> }) {
   const step = Math.min(4, data.profile.onboardingStep);
   const [draft, setDraft] = useState(data);
+  const [goalText, setGoalText] = useState(() => data.profile.goals.join(", "));
+  const [interestText, setInterestText] = useState(() => data.profile.interests.join(", "));
   const steps = ["About you", "Grammar", "Goals", "Personal details", "Preferences"];
   const saveStep = async (skipAll = false) => {
     const complete = skipAll || step === steps.length - 1;
-    const next = { ...draft, profile: { ...draft.profile, onboardingStep: complete ? steps.length : step + 1, onboardingComplete: complete } };
+    const next = { ...draft, profile: { ...draft.profile, goals: parseCommaList(goalText), interests: parseCommaList(interestText), onboardingStep: complete ? steps.length : step + 1, onboardingComplete: complete } };
     setDraft(next);
     await onSave(next);
   };
@@ -420,14 +430,10 @@ function Onboarding({ data, busy, error, onSave }: { data: BootstrapDTO; busy: b
   return <main className="onboarding-shell"><header className="onboarding-top"><div className="brand-lockup"><span className="brand-mark">文</span><span><strong>Grammar</strong><small>Reflex</small></span></div><button className="text-button" onClick={() => saveStep(true)} disabled={busy}>Skip onboarding</button></header><section className="onboarding-card"><div className="onboarding-progress"><span>Step {step + 1} of {steps.length}</span><div>{steps.map((label, index) => <i key={label} className={index <= step ? "active" : ""} />)}</div></div><p className="eyebrow">{steps[step]}</p>
     {step === 0 && <div className="onboarding-content"><h1>Let’s make practice feel like yours.</h1><p>Every question is optional. You can change this later.</p><label>What should we call you?<input autoFocus value={draft.profile.preferredName} onChange={(event) => updateProfile({ preferredName: event.target.value })} placeholder="Craig" /></label><fieldset><legend>Where are you now?</legend><div className="choice-row">{["N5", "N4"].map((level) => <button key={level} className={draft.profile.level === level ? "selected" : ""} onClick={() => updateProfile({ level: level as "N5" | "N4" })}><strong>JLPT {level}</strong><span>{level === "N5" ? "Building foundations" : "Moving into intermediate"}</span></button>)}</div></fieldset></div>}
     {step === 1 && <div className="onboarding-content wide"><h1>Which grammar have you studied?</h1><p>Only selected grammar will appear in practice. Recognition is enough — this app helps turn it into recall.</p><GrammarChecklist data={draft} onChange={setDraft} /></div>}
-    {step === 2 && <div className="onboarding-content"><h1>What brings you to Japanese?</h1><p>A few words are enough. Separate ideas with commas.</p><label>Learning goals<input value={draft.profile.goals.join(", ")} onChange={(event) => updateProfile({ goals: splitList(event.target.value) })} placeholder="Conversation, travel in Japan" /></label><label>Interests<input value={draft.profile.interests.join(", ")} onChange={(event) => updateProfile({ interests: splitList(event.target.value) })} placeholder="Technology, electronics, GeoGuessr" /></label></div>}
+    {step === 2 && <div className="onboarding-content"><h1>What brings you to Japanese?</h1><p>A few words are enough. Separate ideas with commas.</p><label>Learning goals<input value={goalText} onChange={(event) => setGoalText(event.target.value)} placeholder="Conversation, travel in Japan" /></label><label>Interests<input value={interestText} onChange={(event) => setInterestText(event.target.value)} placeholder="Technology, electronics, GeoGuessr" /></label></div>}
     {step === 3 && <div className="onboarding-content wide"><h1>Add details that can make scenarios familiar.</h1><p>These are optional. Each fact can be disabled or removed later.</p><div className="starter-facts">{[["Work", "works for a bus company"], ["Pet", "Mochi is my dog"], ["Pet", "Zara is my cat"], ["Family", "Teresa is my wife"]].map(([kind, value]) => { const checked = draft.facts.some((fact) => fact.value === value); return <label key={value} className={checked ? "selected" : ""}><input type="checkbox" checked={checked} onChange={(event) => setDraft({ ...draft, facts: event.target.checked ? [...draft.facts, { id: crypto.randomUUID(), kind, value, enabled: true }] : draft.facts.filter((fact) => fact.value !== value) })} /><span><strong>{value}</strong><small>{kind}</small></span></label>; })}</div></div>}
     {step === 4 && <div className="onboarding-content wide"><h1>Choose a comfortable practice style.</h1><p>You can keep the defaults and start immediately.</p><fieldset><legend>Japanese tone</legend><div className="choice-row three">{["polite", "mixed", "casual"].map((tone) => <button key={tone} className={draft.profile.politeness === tone ? "selected" : ""} onClick={() => updateProfile({ politeness: tone as LearnerProfile["politeness"] })}><strong>{tone[0].toUpperCase() + tone.slice(1)}</strong><span>{tone === "polite" ? "です・ます first" : tone === "mixed" ? "Match the situation" : "Everyday casual speech"}</span></button>)}</div></fieldset><fieldset><legend>Topics to exclude</legend><div className="topic-grid compact">{draft.topics.map((topic) => <label key={topic.topic} className={topic.excluded ? "excluded" : ""}><input type="checkbox" checked={topic.excluded} onChange={(event) => setDraft({ ...draft, topics: draft.topics.map((item) => item.topic === topic.topic ? { ...item, excluded: event.target.checked } : item) })} /><span>{topic.topic}</span></label>)}</div></fieldset></div>}
     {error && <div className="inline-alert" role="alert">{error}</div>}<footer className="onboarding-actions"><button className="button button-quiet" onClick={() => saveStep()} disabled={busy}>Skip this question</button><button className="button button-primary" onClick={() => saveStep()} disabled={busy}>{busy ? "Saving…" : step === steps.length - 1 ? "Start practising" : "Save and continue"}</button></footer></section></main>;
-}
-
-function splitList(value: string) {
-  return value.split(",").map((item) => item.trim()).filter(Boolean).slice(0, 20);
 }
 
 function toRomaji(value: string) {
