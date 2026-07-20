@@ -25,6 +25,13 @@ const navItems: Array<{ id: Screen; label: string; glyph: string }> = [
   { id: "settings", label: "Settings", glyph: "整" },
 ];
 
+const onboardingFactFields = [
+  { kind: "Family", label: "Family", placeholder: "My partner, children, or relatives…" },
+  { kind: "Job", label: "Job", placeholder: "What I do for work…" },
+  { kind: "Workplace", label: "Workplace", placeholder: "Where or what kind of place I work…" },
+  { kind: "Pet", label: "Pets", placeholder: "My pets and their names…" },
+] as const;
+
 async function api<T>(url: string, options?: RequestInit): Promise<T> {
   const response = await fetch(url, {
     ...options,
@@ -422,16 +429,28 @@ function Onboarding({ data, busy, error, onSave }: { data: BootstrapDTO; busy: b
   const steps = ["About you", "Grammar", "Goals", "Personal details", "Preferences"];
   const saveStep = async (skipAll = false) => {
     const complete = skipAll || step === steps.length - 1;
-    const next = { ...draft, profile: { ...draft.profile, goals: parseCommaList(goalText), interests: parseCommaList(interestText), onboardingStep: complete ? steps.length : step + 1, onboardingComplete: complete } };
+    const facts = draft.facts.filter((fact) => fact.value.trim()).map((fact) => ({ ...fact, kind: fact.kind.trim() || "Other", value: fact.value.trim() }));
+    const next = { ...draft, facts, profile: { ...draft.profile, goals: parseCommaList(goalText), interests: parseCommaList(interestText), onboardingStep: complete ? steps.length : step + 1, onboardingComplete: complete } };
     setDraft(next);
     await onSave(next);
   };
   const updateProfile = (patch: Partial<LearnerProfile>) => setDraft((current) => ({ ...current, profile: { ...current.profile, ...patch } }));
+  const updateFact = (kind: string, value: string) => setDraft((current) => {
+    const existing = current.facts.find((fact) => fact.kind === kind);
+    return {
+      ...current,
+      facts: existing
+        ? current.facts.map((fact) => fact.id === existing.id ? { ...fact, value } : fact)
+        : value ? [...current.facts, { id: crypto.randomUUID(), kind, value, enabled: true }] : current.facts,
+    };
+  });
+  const primaryFactIds = new Set(onboardingFactFields.map((field) => draft.facts.find((fact) => fact.kind === field.kind)?.id).filter(Boolean));
+  const customFacts = draft.facts.filter((fact) => !primaryFactIds.has(fact.id));
   return <main className="onboarding-shell"><header className="onboarding-top"><div className="brand-lockup"><span className="brand-mark">文</span><span><strong>Grammar</strong><small>Reflex</small></span></div><button className="text-button" onClick={() => saveStep(true)} disabled={busy}>Skip onboarding</button></header><section className="onboarding-card"><div className="onboarding-progress"><span>Step {step + 1} of {steps.length}</span><div>{steps.map((label, index) => <i key={label} className={index <= step ? "active" : ""} />)}</div></div><p className="eyebrow">{steps[step]}</p>
     {step === 0 && <div className="onboarding-content"><h1>Let’s make practice feel like yours.</h1><p>Every question is optional. You can change this later.</p><label>What should we call you?<input autoFocus value={draft.profile.preferredName} onChange={(event) => updateProfile({ preferredName: event.target.value })} placeholder="Craig" /></label><fieldset><legend>Where are you now?</legend><div className="choice-row">{["N5", "N4"].map((level) => <button key={level} className={draft.profile.level === level ? "selected" : ""} onClick={() => updateProfile({ level: level as "N5" | "N4" })}><strong>JLPT {level}</strong><span>{level === "N5" ? "Building foundations" : "Moving into intermediate"}</span></button>)}</div></fieldset></div>}
     {step === 1 && <div className="onboarding-content wide"><h1>Which grammar have you studied?</h1><p>Only selected grammar will appear in practice. Recognition is enough — this app helps turn it into recall.</p><GrammarChecklist data={draft} onChange={setDraft} /></div>}
     {step === 2 && <div className="onboarding-content"><h1>What brings you to Japanese?</h1><p>A few words are enough. Separate ideas with commas.</p><label>Learning goals<input value={goalText} onChange={(event) => setGoalText(event.target.value)} placeholder="Conversation, travel in Japan" /></label><label>Interests<input value={interestText} onChange={(event) => setInterestText(event.target.value)} placeholder="Technology, electronics, GeoGuessr" /></label></div>}
-    {step === 3 && <div className="onboarding-content wide"><h1>Add details that can make scenarios familiar.</h1><p>These are optional. Each fact can be disabled or removed later.</p><div className="starter-facts">{[["Work", "works for a bus company"], ["Pet", "Mochi is my dog"], ["Pet", "Zara is my cat"], ["Family", "Teresa is my wife"]].map(([kind, value]) => { const checked = draft.facts.some((fact) => fact.value === value); return <label key={value} className={checked ? "selected" : ""}><input type="checkbox" checked={checked} onChange={(event) => setDraft({ ...draft, facts: event.target.checked ? [...draft.facts, { id: crypto.randomUUID(), kind, value, enabled: true }] : draft.facts.filter((fact) => fact.value !== value) })} /><span><strong>{value}</strong><small>{kind}</small></span></label>; })}</div></div>}
+    {step === 3 && <div className="onboarding-content wide"><h1>Tell us a little about your life.</h1><p>Write only what you would be comfortable seeing in a practice scenario. Every field is optional.</p><div className="onboarding-fact-fields">{onboardingFactFields.map((field) => <label className="onboarding-fact-field" key={field.kind}><span>{field.label}</span><input value={draft.facts.find((fact) => fact.kind === field.kind)?.value ?? ""} onChange={(event) => updateFact(field.kind, event.target.value)} placeholder={field.placeholder} /></label>)}</div><div className="onboarding-custom-header"><div><strong>Anything else?</strong><small>Add another kind of detail in your own words.</small></div><button className="button button-quiet" onClick={() => setDraft((current) => ({ ...current, facts: [...current.facts, { id: crypto.randomUUID(), kind: "Other", value: "", enabled: true }] }))}>Add another detail</button></div>{customFacts.length > 0 && <div className="onboarding-custom-list">{customFacts.map((fact) => <div className="onboarding-custom-row" key={fact.id}><input aria-label="Detail type" value={fact.kind} onChange={(event) => setDraft((current) => ({ ...current, facts: current.facts.map((item) => item.id === fact.id ? { ...item, kind: event.target.value } : item) }))} placeholder="Detail type" /><input aria-label={`${fact.kind || "Other"} detail`} value={fact.value} onChange={(event) => setDraft((current) => ({ ...current, facts: current.facts.map((item) => item.id === fact.id ? { ...item, value: event.target.value } : item) }))} placeholder="Write something about yourself…" /><button className="remove-button" onClick={() => setDraft((current) => ({ ...current, facts: current.facts.filter((item) => item.id !== fact.id) }))} aria-label="Remove this detail">×</button></div>)}</div>}</div>}
     {step === 4 && <div className="onboarding-content wide"><h1>Choose a comfortable practice style.</h1><p>You can keep the defaults and start immediately.</p><fieldset><legend>Japanese tone</legend><div className="choice-row three">{["polite", "mixed", "casual"].map((tone) => <button key={tone} className={draft.profile.politeness === tone ? "selected" : ""} onClick={() => updateProfile({ politeness: tone as LearnerProfile["politeness"] })}><strong>{tone[0].toUpperCase() + tone.slice(1)}</strong><span>{tone === "polite" ? "です・ます first" : tone === "mixed" ? "Match the situation" : "Everyday casual speech"}</span></button>)}</div></fieldset><fieldset><legend>Topics to exclude</legend><div className="topic-grid compact">{draft.topics.map((topic) => <label key={topic.topic} className={topic.excluded ? "excluded" : ""}><input type="checkbox" checked={topic.excluded} onChange={(event) => setDraft({ ...draft, topics: draft.topics.map((item) => item.topic === topic.topic ? { ...item, excluded: event.target.checked } : item) })} /><span>{topic.topic}</span></label>)}</div></fieldset></div>}
     {error && <div className="inline-alert" role="alert">{error}</div>}<footer className="onboarding-actions"><button className="button button-quiet" onClick={() => saveStep()} disabled={busy}>Skip this question</button><button className="button button-primary" onClick={() => saveStep()} disabled={busy}>{busy ? "Saving…" : step === steps.length - 1 ? "Start practising" : "Save and continue"}</button></footer></section></main>;
 }
